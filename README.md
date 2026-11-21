@@ -2,9 +2,11 @@
 
 > native [Zzz](https://github.com/fuzdev/zzz) window host using [Servo](https://servo.org) (experimental)
 
-**Zervo is an experiment.** It isn't ready for use: Zzz works in a browser,
-and Zervo renders it with known gaps. The question it answers is whether Servo
-can host Zzz well enough to replace the browser tab.
+> ⚠️ **Zervo is an experiment and isn't ready for use.** Zzz works in a
+> browser, and Zervo renders it with known gaps.
+
+The question Zervo answers is whether Servo can host Zzz well enough to replace
+the browser tab.
 
 Zervo is part of the Fuz stack
 ([fuz.dev](https://www.fuz.dev/), [@fuzdev](https://github.com/fuzdev)).
