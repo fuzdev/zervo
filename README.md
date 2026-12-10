@@ -1,5 +1,7 @@
 # Zervo
 
+<img src="static/logo.svg" alt="a pink window framing three sleepy z's" align="right" width="192" height="192">
+
 > native [Zzz](https://github.com/fuzdev/zzz) window host using [Servo](https://servo.org) (experimental)
 
 > ⚠️ **Zervo is an experiment and isn't ready for use.** Zzz works in a
