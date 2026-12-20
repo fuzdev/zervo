@@ -87,7 +87,7 @@ or found, with results tied to the Servo revision they were observed at.
 ```bash
 cargo fmt --check                                 # rustfmt defaults, no config
 cargo check --workspace --all-targets --locked
-cargo clippy --workspace --all-targets --locked   # pedantic + nursery, no warnings
+cargo clippy --workspace --all-targets --locked   # pedantic + nursery, as warnings: keep the output empty
 cargo test --workspace --locked
 cargo build -p zervo --locked
 ./target/debug/zervo [url]       # run the binary directly; `cargo run` relinks slowly
