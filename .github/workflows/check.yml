@@ -1,8 +1,8 @@
 # Checks what can be checked without building Servo.
 #
 # One job, `check`: rustfmt over the crate's sources, a syntax check of the
-# shell scripts, and a byte-compile of the login-workaround proxy. It does not
-# build, lint, or test the crate. Servo is a git dependency compiled from
+# shell scripts, and a byte-compile of the `Secure`-stripping proxy. It does
+# not build, lint, or test the crate. Servo is a git dependency compiled from
 # source (SpiderMonkey, WebRender, stylo), which is too slow and too large for
 # a per-push lane, so clippy and the tests are run locally (CLAUDE.md §
 # Commands). `cargo fmt` reads the workspace without resolving dependencies,

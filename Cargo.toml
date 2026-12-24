@@ -11,9 +11,9 @@ repository = "https://github.com/fuzdev/zervo"
 
 [workspace.dependencies]
 # --- The web engine (the load-bearing bet) ---
-# The embedding crate is `servo` (git-only; no semver release). Tracking
-# `main` for "the latest"; Cargo.lock pins the resolved commit for
-# reproducibility. Budget for API churn — Servo's embedding surface still moves.
+# The embedding crate is `servo`, tracked on `main` for the latest; Cargo.lock
+# pins the resolved commit for reproducibility. Budget for API churn — Servo's
+# embedding surface still moves.
 #
 # Version-alignment note: the seam to Servo is `raw-window-handle` types
 # (WindowRenderingContext::new takes DisplayHandle/WindowHandle, not winit's

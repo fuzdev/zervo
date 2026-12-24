@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Compat-audit workaround: a loopback TCP pass-through that drops `Secure`
-from `Set-Cookie` response headers.
+"""Compat-audit proxy: a loopback TCP pass-through that drops `Secure` from
+`Set-Cookie` response headers. That isn't enough to log in to zzz.
 
 Servo ignores a `Secure` cookie set over `http://localhost` (see the cookie
 entry in docs/compat.md), so zzz's session cookie never sticks and nothing
-behind the login can be audited. Pointing Zervo at this proxy instead of
-at `zzzd` lets the rest of the walk-through run until that gap is fixed.
+behind the login can be audited. Dropping `Secure` doesn't get past that: the
+cookie's name starts with `__Host-`, and a `__Host-` cookie without `Secure` is
+refused too. The proxy would also have to rename the cookie, in both directions.
 
 It exists for that one gap and nothing else: it is not a general proxy, it
 weakens the cookie it rewrites, and it should never sit in front of a daemon

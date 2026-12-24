@@ -76,8 +76,8 @@ pub const fn location_from_winit(location: KeyLocation) -> Location {
     }
 }
 
-/// Maps the modifier state. Only these four bits exist on the Servo side of
-/// the mapping; lock keys and `AltGraph` reach the page as key events only.
+/// Maps the modifier state. winit's `ModifiersState` has only these four bits;
+/// lock keys and `AltGraph` reach the page as key events only.
 pub fn modifiers_from_winit(state: ModifiersState) -> Modifiers {
     let mut modifiers = Modifiers::empty();
     modifiers.set(Modifiers::CONTROL, state.control_key());

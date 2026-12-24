@@ -21,39 +21,37 @@ POSIX shell, and depend on no variable set earlier.
 ## What works
 
 - **Hydration**: the app's JS runs, and the bootstrap and login forms render.
-- **Bootstrap and login**, through the `Secure`-stripping proxy only (see
-  [Secure cookies](#secure-cookies-are-dropped-on-httplocalhost)).
+- **Bootstrap and login** succeed on the server, but the session doesn't stick
+  (see [Secure cookies](#secure-cookies-are-dropped-on-httplocalhost)).
 - **WebSocket**: connects, and reconnects on its own after a daemon restart.
-- **Terminal**: xterm.js renders, single words typed at the prompt arrive, and
-  text copied in the terminal pastes into other apps.
 - **Text fields**: typing, selection inside the field, Ctrl+C and Ctrl+V.
 - **Pointer**: clicking and wheel scrolling.
 - **Focus**: typing still works after alt-tabbing away and back.
 - **Idle**: an untouched login form leaves the process near idle, woken only
   by the caret blink. A visible window repaints at once when restored from
-  minimized and shows terminal output as it arrives.
+  minimized and paints new output as it arrives.
 - **Close**: closing the window exits with status 0.
 
-**Not yet checked**: capitals, symbols, Ctrl+C, and key repeat in the
-terminal; IME; `<select>` and dialogs; the system theme; Zzz's own context
-menus; copy buttons; idle CPU with the window visible.
+**Not yet checked**: Zzz's terminal (Ghostty's emulator in WebAssembly, drawn
+as page text): that it starts, draws, and takes typing, capitals, symbols,
+Ctrl+C, and key repeat; IME; `<select>` and dialogs; the system theme; Zzz's
+own context menus; copy buttons; idle CPU with the window visible.
 
 ## Known gaps
 
 Each entry gives what you see, why, who owns the fix, and how to recheck.
 Servo paths are relative to the cached checkout,
 `~/.cargo/git/checkouts/servo-*/<rev>/`, and line numbers hold only at the
-revision named. The owner is Servo upstream, Zervo, the Zzz frontend, or Fuz's
-auth crates (`fuz_auth`).
+revision named. The owner is Servo upstream, Zervo, or the Zzz frontend.
 
 ### Secure cookies are dropped on `http://localhost`
 
-**Blocks login**: nothing behind the auth gate is reachable without the
-workaround.
+**Blocks login**: nothing behind the auth gate is reachable.
 
 - **Seen**: bootstrap and login succeed on the server, and the page shows the
   login form again.
-- **Cause**: Zzz's session cookie is `HttpOnly; Secure; SameSite=Strict`.
+- **Cause**: Zzz's session cookie is `__Host-zzz_session_<port>`,
+  `HttpOnly; Secure; SameSite=Strict`.
   Servo ignores a `Secure` cookie unless the URL's scheme is secure, and
   `ServoUrl::is_secure_scheme` (`components/url/lib.rs`) is only `https` and
   `wss`, with no exemption for loopback, which Firefox and Chromium both make.
@@ -63,37 +61,33 @@ workaround.
   trustworthy" check at those sites
   (`ImmutableOrigin::is_potentially_trustworthy` in
   `components/url/origin.rs` already covers `localhost`, `*.localhost`, and
-  loopback addresses). Alternatively `fuz_auth` could omit `Secure`
-  when the daemon serves plain http on loopback.
-- **Workaround**: point Zervo at `scripts/strip_secure_proxy.py` (started by
-  `scripts/audit_daemon.sh`), which removes `Secure` from `Set-Cookie`.
+  loopback addresses). Omitting `Secure` in `fuz_auth` isn't enough, because
+  a `__Host-` cookie without it is refused too.
+- **Workaround**: none that works. `scripts/strip_secure_proxy.py` (started by
+  `scripts/audit_daemon.sh`) removes `Secure` from `Set-Cookie` but keeps the
+  `__Host-` name, which is refused without `Secure`. It would also have to
+  rename the cookie, in both directions.
 - **Recheck**: `scripts/servo_gap_sites.sh`; fixed when those sites stop
   calling `is_secure_scheme()`. Then log in with Zervo pointed at the daemon
   directly ([walk-through](#the-walk-through) step 5). If that works, delete
   the proxy.
 
-### `keypress.charCode` is always 0, so space is dead in the terminal
+### `keypress.charCode` is always 0
 
-- **Seen**: in an xterm.js terminal, typing a space does nothing. The app's
-  own input box that sends to the terminal works.
+From source. Zzz doesn't hit it: its terminal reads `key` and `code` from
+`keydown`, never `keypress`.
+
+- **Seen**: a page that reads the typed character from `keypress.charCode`
+  gets 0.
 - **Cause**: Servo builds every platform `KeyboardEvent` with a literal
   `0, /* char_code */` (`components/script/dom/event/keyboardevent.rs:101`;
   the `keypress` is created at
-  `components/script/dom/document/document_event_handler.rs:1434`). xterm.js
-  takes a character from `keydown` only when its `keyCode` is 48 or more and
-  it isn't `A`–`Z`; everything else it reads from `keypress.charCode`. So by
-  source the dead set is space, `A`–`Z`, and every character Servo gives
-  `keyCode` 0: the shifted digits `! @ # $ % ^ & * ( )` and anything
-  non-ASCII. Lowercase letters, digits, and the other punctuation (shifted or
-  not) are sent on `keydown` and work. Only space has been observed. Zervo
+  `components/script/dom/document/document_event_handler.rs:1434`). Zervo
   forwards the right key.
 - **Owner**: Servo upstream (set `charCode` on `keypress` from the key's
-  character). The Zzz frontend could work around it with a
-  `term.attachCustomKeyEventHandler` that feeds `ev.key` to the terminal on a
-  `keypress` whose `charCode` is 0, which is inert in real browsers.
+  character).
 - **Recheck**: `scripts/servo_gap_sites.sh`; fixed when the literal `0` is
-  gone. Live: type `echo Hello, World! $HOME` in a terminal. The spaces, `H`,
-  `W`, `!`, and `$HOME` go missing while the gap is present.
+  gone.
 
 ### Page text can't be selected
 
@@ -110,21 +104,23 @@ workaround.
 - **Recheck**: `scripts/servo_gap_sites.sh`; live, drag across a paragraph on
   the about page.
 
-### Paste into the terminal does nothing
+### Terminal copy and paste do nothing
 
-- **Seen**: neither Ctrl+V nor Ctrl+Shift+V pastes into an xterm.js terminal.
-- **Cause**: xterm.js takes paste only from a DOM `paste` event. Ctrl+V is
-  `^V` to a terminal in any browser, and Zervo forwards Ctrl+Shift+V as a
-  plain key.
-- **Owner**: Zervo. Send `InputEvent::EditingAction` with
-  `EditingActionEvent::Paste` for Ctrl+Shift+V instead of the key (optionally
-  `Copy` for Ctrl+Shift+C), leaving plain Ctrl+X/C/V to the page. servoshell
-  does this in `ports/servoshell/desktop/headed_window.rs`. The action can't
-  be a follow-up to an unhandled keydown: Servo reports a character key's
-  result from the `keypress` after it, so a text field that already pasted
-  wouldn't come back `Consumed` and would paste twice.
-- **Recheck**: copy text in another app, focus a terminal, press
-  Ctrl+Shift+V.
+From source; not yet observed.
+
+- **Seen**: text in the terminal can't be copied, and the paste entry of its
+  context menu fails. Ctrl+Shift+V does nothing, as in any browser: the
+  terminal takes no DOM `paste` event.
+- **Cause**: the terminal draws its rows as page text, which
+  [can't be selected](#page-text-cant-be-selected), and copies and pastes
+  through `navigator.clipboard`, which
+  [is off](#no-dom-clipboard-events-or-navigatorclipboard). A paste that could
+  run commands asks with `confirm()` first, and
+  [an unwired dialog](#no-context-menu-and-select-doesnt-open) answers no.
+- **Owner**: Servo upstream for the selection; Zervo for the pref and the
+  dialogs.
+- **Recheck**: copy text in another app, right-click a terminal, and choose
+  paste.
 
 ### No DOM clipboard events or `navigator.clipboard`
 
@@ -137,8 +133,14 @@ From source; not yet observed.
   `InputEvent::EditingAction`, which Zervo doesn't send, and the async
   clipboard API is behind the `dom_async_clipboard_enabled` pref, default
   `false` (`components/config/prefs.rs`).
-- **Owner**: Zervo: the editing actions above, and the pref turned on through
-  `ServoBuilder::preferences`.
+- **Owner**: Zervo: the pref turned on through `ServoBuilder::preferences`,
+  and `InputEvent::EditingAction` with `EditingActionEvent::Paste` for
+  Ctrl+Shift+V instead of the key (optionally `Copy` for Ctrl+Shift+C),
+  leaving plain Ctrl+X/C/V to the page. servoshell sends editing actions in
+  `ports/servoshell/desktop/headed_window.rs`. The action can't be a follow-up
+  to an unhandled keydown: Servo reports a character key's result from the
+  `keypress` after it, so a text field that already pasted wouldn't come back
+  `Consumed` and would paste twice.
 - **Recheck**: `scripts/servo_gap_sites.sh` for the pref's default; live, press
   a copy button in the app and paste elsewhere.
 
@@ -224,6 +226,25 @@ From source; not yet observed.
   `RUST_LOG=zervo=debug`, cover the window, and watch the `loop activity`
   lines. Fixed when they stop.
 
+### No `focusin` or `focusout`, `:focus-visible`, or `prefers-reduced-motion`
+
+From source; not yet observed.
+
+- **Seen**: the terminal's cursor stays hollow and never blinks while the
+  terminal has focus, focused elements get no focus ring, and text a program
+  makes blink animates even when the system asks for reduced motion. Keys
+  still work.
+- **Cause**: Servo fires only the non-bubbling `focus` and `blur`
+  (`components/script/dom/document/focus.rs:491`), never matches
+  `:focus-visible`, and doesn't support the `prefers-reduced-motion` query.
+- **Owner**: Servo upstream. The Zzz frontend could listen for `focus` and
+  `blur` in the capture phase.
+- **Recheck**: `scripts/servo_gap_sites.sh` doesn't cover these. Focus a
+  terminal; the block cursor turns solid once the focus events are fixed. Tab
+  to a button; it gets a ring once `:focus-visible` matches. With reduced
+  motion turned on in the system, text a program makes blink stays still once
+  the query works.
+
 ### Other unwired input
 
 From source; not yet observed against the app.
@@ -270,6 +291,8 @@ cargo build -p zervo --locked
 - While cargo fetches Servo it holds the global package-cache lock, which
   blocks cargo in every other checkout until the fetch finishes.
 - `--locked` keeps `Cargo.lock`, and so the Servo revision, as committed.
+- `zap` evaluates `zap.ts` only with the gro build `zap.lock` pins. After
+  updating gro, or on another machine, run `zap lock` first.
 
 ## Bumping the Servo pin
 
@@ -326,7 +349,10 @@ revision. A bump is the only way to pick up an upstream fix.
    ```
 
 7. Check the upstream gaps with `scripts/servo_gap_sites.sh`, which prints
-   each one's source sites and what "still present" looks like.
+   each one's source sites and what "still present" looks like. It doesn't
+   cover [the focus and reduced-motion
+   gap](#no-focusin-or-focusout-focus-visible-or-prefers-reduced-motion):
+   recheck that one by its entry.
 8. Do [the walk-through](#the-walk-through), then update this doc: the
    revision observed at, each gap's line numbers, and delete the gaps that
    are fixed.
@@ -345,11 +371,15 @@ Needs Postgres running locally with a role for your user (`createdb` works), a
    ```sh
    cargo build -p zzz_server
    cargo xtask prod-setup
-   gro build
+   cargo xtask ghostty-vt
+   gro build --force_build
    ```
 
    `prod-setup` creates Zzz's `.env.production` if it's missing, and
-   `gro build` reads it and writes `build/`.
+   `gro build` reads it and writes `build/`. `ghostty-vt` builds the
+   terminal's emulator module into `static/` and needs Zig 0.17. Without it
+   the app runs and each terminal says the module is missing. The build is
+   forced because `gro build`'s cache doesn't notice the module.
 
 2. **Build Zervo**: `cargo build -p zervo --locked`.
 
@@ -382,32 +412,34 @@ Needs Postgres running locally with a role for your user (`createdb` works), a
    ```
 
 6. **Checklist.** For each item, what working looks like → the gap a failure
-   maps to.
+   maps to. The items behind the login wait on the
+   [cookie gap](#secure-cookies-are-dropped-on-httplocalhost).
 
    1. **Hydration**: the bootstrap form (first run) or login form appears →
       a regression. A blank page or raw HTML means the JS didn't run.
    2. **Bootstrap** (first run): enter the printed token, a username, and a
-      password of twelve characters or more, and land in the app → through
-      the proxy, a regression; direct, [Secure
-      cookies](#secure-cookies-are-dropped-on-httplocalhost).
+      password of twelve characters or more, and land in the app → [Secure
+      cookies](#secure-cookies-are-dropped-on-httplocalhost), through the
+      proxy or direct.
    3. **Login**: reload or relaunch, log in, land in the app → same as
       bootstrap.
    4. **WebSocket connects**: the app shows itself connected → a regression.
    5. **WebSocket reconnects**: run `scripts/audit_daemon.sh restart` from a
       second terminal; the app reconnects on its own within its backoff, or at
       once on a manual connect → a regression if it never does.
-   6. **Terminal renders**: open a terminal page and start a shell; the
-      prompt draws with the right font and colors → a regression.
+   6. **Terminal renders**: show the terminal panel (Ctrl+backtick) and start
+      a shell; the prompt draws with the right font and colors → a
+      regression.
    7. **Terminal typing**: type `echo Hello, World! $HOME` and Enter, and
-      every character arrives →
-      [`keypress.charCode`](#keypresscharcode-is-always-0-so-space-is-dead-in-the-terminal).
-      Hold a lowercase key and it repeats → a regression in key forwarding.
+      every character arrives. Hold a lowercase key and it repeats → a
+      regression in key forwarding.
    8. **Terminal Ctrl+C**: run `sleep 100`, press Ctrl+C, and the prompt
       returns → a regression in key forwarding.
-   9. **Terminal copy**: select terminal text, copy, and paste into another
-      app → [clipboard through X11](#clipboard-goes-through-x11).
-   10. **Terminal paste**: copy text elsewhere and press Ctrl+Shift+V in the
-       terminal → [paste](#paste-into-the-terminal-does-nothing).
+   9. **Terminal copy**: select terminal text, press Ctrl+Alt+C, and paste
+      into another app → [terminal copy and
+      paste](#terminal-copy-and-paste-do-nothing).
+   10. **Terminal paste**: copy text elsewhere, right-click the terminal, and
+       choose paste → same entry.
    11. **Text-field clipboard**: Ctrl+A, Ctrl+C, Ctrl+V, and Ctrl+X behave in
        a text input, to and from other apps → a regression, or
        [clipboard through X11](#clipboard-goes-through-x11).
@@ -417,8 +449,8 @@ Needs Postgres running locally with a role for your user (`createdb` works), a
        an item with Zzz's own menu → [no context
        menu](#no-context-menu-and-select-doesnt-open).
    14. **`<select>`**: a dropdown opens and a choice sticks → same entry.
-   15. **Dialogs**: on the files page with a workspace open, "new file" asks
-       for a name and creates the file; deleting a chat from Zzz's menu asks
+   15. **Dialogs**: with a file open, renaming it from the command palette
+       asks for a name and renames it; deleting a chat from Zzz's menu asks
        first → same entry (unhandled, the action silently does nothing).
    16. **IME**: composing into a text field shows and commits the
        composition → [no IME](#no-ime).

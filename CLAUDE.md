@@ -21,20 +21,17 @@ seam in the code, and another engine would be another binary.
 Zervo is its own Cargo workspace, not a member of Zzz's, so Servo's dependency
 graph, lockfile, and feature unification stay out of the daemon.
 
-## Layout
+## Where to look
 
-```
-crates/zervo/src/
-├── main.rs         # URL resolution, window + engine setup, event dispatch, paint
-├── render_loop.rs  # the waker Servo calls, and the loop's activity counts
-├── input.rs        # pointer, wheel, touch, cursor, theme: winit → Servo
-└── keyutils.rs     # keyboard: winit → Servo
-docs/compat.md      # known gaps, rebuilding, bumping the Servo pin, the walk-through
-scripts/            # the compat audit harness
-zap.ts              # Servo's build toolchain (Debian packages)
-zap.lock            # pins the gro build that evaluates zap.ts (`zap lock` writes it)
-package.json        # marks zap.ts's project for Zap; nothing to install
-```
+- the window, engine setup, event dispatch, paint: `crates/zervo/src/main.rs`
+- waking the loop, and the activity counts: `render_loop.rs`
+- pointer, wheel, touch, cursor, and theme mapping: `input.rs`; keyboard:
+  `keyutils.rs`
+- a known gap, rebuilding, a Servo pin bump, the walk-through:
+  `docs/compat.md`
+- Servo's build toolchain (Debian packages): `zap.ts`. `zap lock` writes
+  `zap.lock`, which pins the gro build that evaluates it. `package.json`
+  installs nothing, but Zap needs it to find the project.
 
 The module docs (`//!`) are the detail; update them with the code.
 
@@ -71,8 +68,8 @@ Each is explained where it lives; know them before touching `main.rs`.
 
 ## Servo
 
-`servo` is a git dependency on `main` with no semver release; `Cargo.lock`
-pins the revision, so build with `--locked`. Its embedding API moves: on each
+`servo` is a git dependency on `main`; `Cargo.lock` pins the revision, so
+build with `--locked`. Its embedding API moves: on each
 pin bump, reconcile `crates/zervo/src/` against the new checkout under
 `~/.cargo/git/checkouts/servo-*/<rev>/` (`components/servo/` and
 `ports/servoshell/`, which `input.rs` and `keyutils.rs` mirror), reading the
@@ -91,7 +88,7 @@ cargo clippy --workspace --all-targets --locked   # pedantic + nursery, as warni
 cargo test --workspace --locked
 cargo build -p zervo --locked
 ./target/debug/zervo [url]       # run the binary directly; `cargo run` relinks slowly
-scripts/audit_daemon.sh start    # an isolated zzz daemon + the login workaround proxy
+scripts/audit_daemon.sh start    # an isolated zzz daemon + a proxy that strips `Secure`, not enough to log in
 scripts/servo_gap_sites.sh       # the Servo source sites behind the upstream gaps
 ```
 

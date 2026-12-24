@@ -30,10 +30,9 @@ page, and sleeps until a window event or the engine wakes it.
 
 ## Status
 
-Against Zzz's production build, Zervo hydrates the app, holds its WebSocket,
-and runs a terminal. It can't log in without a workaround, because Servo
-drops `Secure` cookies on `http://localhost`. The terminal drops spaces and
-some other characters, page text can't be selected, and context menus,
+Zervo hydrates Zzz's production build, but it can't log in, because Servo
+drops `Secure` cookies on `http://localhost`. Behind the login, page text
+can't be selected, the terminal can't copy or paste, and context menus,
 `<select>` popups, dialogs, and IME aren't wired.
 
 [docs/compat.md](docs/compat.md) lists every known gap with its cause and
@@ -48,6 +47,10 @@ packages). [Zap](https://github.com/fuzdev/zap) installs it from `zap.ts`:
 zap apply            # preview what would be installed
 zap apply --wetrun   # install it
 ```
+
+`zap.lock` pins one build of gro, and builds differ between machines. If yours
+isn't that build, name it with `ZAP_GRO` and run `zap lock` first
+([installing Zap](https://github.com/fuzdev/zap/blob/main/docs/install.md)).
 
 Then build:
 
