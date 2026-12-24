@@ -173,7 +173,7 @@ validate() {
 	check_port ZERVO_AUDIT_PROXY_PORT "$proxy_port"
 	[ "$port" != "$proxy_port" ] || die "the daemon and proxy ports must differ"
 	[ -x "$zzzd_bin" ] || die "no zzzd at $zzzd_bin — run 'cargo build -p zzz_server' in the zzz checkout, or set ZERVO_AUDIT_ZZZD"
-	[ -f "$static_dir/200.html" ] || die "no built SPA at $static_dir — run 'cargo xtask prod-setup' then 'gro build' in the zzz checkout, or set ZERVO_AUDIT_STATIC_DIR"
+	[ -f "$static_dir/200.html" ] || die "no built SPA at $static_dir — run 'cargo xtask prod-setup', 'cargo xtask ghostty-vt', then 'gro build --force_build' in the zzz checkout, or set ZERVO_AUDIT_STATIC_DIR"
 	[ -f "$proxy_script" ] || die "missing $proxy_script"
 }
 
@@ -226,7 +226,10 @@ start_zzzd() {
 		cd "$home_dir"
 		# Keep the calling shell's zzz settings and provider keys out of the
 		# audit daemon.
-		unset ZZZ_PORT ZZZ_STATIC_DIR ZZZ_TRUSTED_PROXIES ZZZ_ENABLE_TEST_ACTIONS \
+		unset ZZZ_PORT ZZZ_STATIC_DIR ZZZ_ROOTS_OUTSIDE_HOME \
+			ZZZ_FFMPEG_BIN ZZZ_WHISPER_CPP_BIN ZZZ_WHISPER_CPP_MODEL \
+			FUZ_TRUSTED_PROXIES FUZ_ALLOW_ORIGIN_WILDCARDS \
+			FUZ_DB_CHECKOUT_TIMEOUT_MS FUZ_DB_AUDIT_CHECKOUT_TIMEOUT_MS \
 			PUBLIC_ZZZ_SCOPED_DIRS SECRET_ANTHROPIC_API_KEY SECRET_OPENAI_API_KEY \
 			SECRET_GOOGLE_API_KEY
 		export DATABASE_URL="postgres://localhost/$db_name"
