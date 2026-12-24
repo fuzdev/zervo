@@ -1,24 +1,25 @@
 #!/usr/bin/env python3
-"""Compat-audit proxy: a loopback TCP pass-through that drops `Secure` from
-`Set-Cookie` response headers. That isn't enough to log in to zzz.
+"""Compat-audit proxy: a loopback TCP pass-through that lets Servo keep zzz's
+session cookie.
 
 Servo ignores a `Secure` cookie set over `http://localhost` (see the cookie
-entry in docs/compat.md), so zzz's session cookie never sticks and nothing
-behind the login can be audited. Dropping `Secure` doesn't get past that: the
-cookie's name starts with `__Host-`, and a `__Host-` cookie without `Secure` is
-refused too. The proxy would also have to rename the cookie, in both directions.
+entry in docs/compat.md), and refuses a `__Host-` name without `Secure`, so
+zzz's session cookie never sticks and nothing behind the login can be audited.
+The proxy drops `Secure` from `Set-Cookie` and swaps the `__Host-` prefix for
+one of its own, then restores the prefix in the browser's `Cookie` header, so
+the daemon sees the name it set.
 
 It exists for that one gap and nothing else: it is not a general proxy, it
 weakens the cookie it rewrites, and it should never sit in front of a daemon
 that holds anything real. Delete it once Servo accepts `Secure` cookies on
 loopback.
 
-Client-to-server bytes pass through untouched. Server-to-client bytes are
-scanned per received chunk with no HTTP parsing: any line that starts with
-`Set-Cookie:` loses its `Secure` attribute, wherever it is — a response body
-or WebSocket frame containing such a line would be altered too (not something
-zzz serves; JSON escapes newlines). A `Set-Cookie` line split across two reads
-keeps its `Secure` — fine for the small responses that set cookies.
+Both directions are scanned per received chunk with no HTTP parsing: any line
+that starts with `Set-Cookie:` from the server, or `Cookie:` from the browser,
+is rewritten wherever it is, so a body or WebSocket frame containing such a line
+would be altered too (not something zzz serves; JSON escapes newlines). A line
+split across two reads can keep its old text, which is fine for the small
+messages that carry the session.
 
 Usage: strip_secure_proxy.py [--listen PORT] [--upstream PORT]
 """
@@ -26,28 +27,48 @@ Usage: strip_secure_proxy.py [--listen PORT] [--upstream PORT]
 import argparse
 import asyncio
 import re
+from collections.abc import Callable
 
 HOST = "127.0.0.1"
 DEFAULT_LISTEN_PORT = 4481
 DEFAULT_UPSTREAM_PORT = 4480
 
 SET_COOKIE_LINE = re.compile(rb"^set-cookie:[^\r\n]*", re.IGNORECASE | re.MULTILINE)
+COOKIE_LINE = re.compile(rb"^cookie:[^\r\n]*", re.IGNORECASE | re.MULTILINE)
+HOST_PREFIX = b"__Host-"
+RENAMED_PREFIX = b"zervo_audit_host-"
+HOST_NAME = re.compile(rb"(?<=:)([ \t]*)" + HOST_PREFIX, re.IGNORECASE)
+RENAMED_NAME = re.compile(rb"(?<=[:;])([ \t]*)" + RENAMED_PREFIX)
 SECURE_ATTRIBUTE = re.compile(rb";[ \t]*secure(?=[ \t]*(?:;|$))", re.IGNORECASE)
 
 
-def strip_secure(data: bytes) -> bytes:
-    """Removes the `Secure` attribute from each `Set-Cookie` line in `data`."""
-    if b"set-cookie" not in data.lower():
+def weaken_set_cookie(data: bytes) -> bytes:
+    """Drops `Secure` and renames `__Host-` in each `Set-Cookie` line in `data`."""
+
+    def weaken(match: re.Match[bytes]) -> bytes:
+        line = HOST_NAME.sub(rb"\1" + RENAMED_PREFIX, match.group(0), count=1)
+        return SECURE_ATTRIBUTE.sub(b"", line)
+
+    return SET_COOKIE_LINE.sub(weaken, data)
+
+
+def restore_cookie(data: bytes) -> bytes:
+    """Restores the `__Host-` names in each `Cookie` line in `data`."""
+    if RENAMED_PREFIX not in data:
         return data
-    return SET_COOKIE_LINE.sub(lambda m: SECURE_ATTRIBUTE.sub(b"", m.group(0)), data)
+    return COOKIE_LINE.sub(
+        lambda m: RENAMED_NAME.sub(rb"\1" + HOST_PREFIX, m.group(0)), data
+    )
 
 
 async def pipe(
-    reader: asyncio.StreamReader, writer: asyncio.StreamWriter, rewrite: bool
+    reader: asyncio.StreamReader,
+    writer: asyncio.StreamWriter,
+    rewrite: Callable[[bytes], bytes],
 ) -> None:
     try:
         while data := await reader.read(65536):
-            writer.write(strip_secure(data) if rewrite else data)
+            writer.write(rewrite(data))
             await writer.drain()
     except (ConnectionError, asyncio.CancelledError):
         pass
@@ -67,8 +88,8 @@ async def serve(listen_port: int, upstream_port: int) -> None:
             client_writer.close()
             return
         await asyncio.gather(
-            pipe(client_reader, upstream_writer, rewrite=False),
-            pipe(upstream_reader, client_writer, rewrite=True),
+            pipe(client_reader, upstream_writer, restore_cookie),
+            pipe(upstream_reader, client_writer, weaken_set_cookie),
         )
 
     server = await asyncio.start_server(handle, HOST, listen_port)
@@ -89,7 +110,7 @@ def port(value: str) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Loopback pass-through that drops `Secure` from Set-Cookie "
+        description="Loopback pass-through that lets Servo keep zzz's session cookie "
         "(compat-audit workaround, see docs/compat.md)."
     )
     parser.add_argument(

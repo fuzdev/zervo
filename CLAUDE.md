@@ -88,7 +88,7 @@ cargo clippy --workspace --all-targets --locked   # pedantic + nursery, as warni
 cargo test --workspace --locked
 cargo build -p zervo --locked
 ./target/debug/zervo [url]       # run the binary directly; `cargo run` relinks slowly
-scripts/audit_daemon.sh start    # an isolated zzz daemon + a proxy that strips `Secure`, not enough to log in
+scripts/audit_daemon.sh start    # an isolated zzz daemon + a proxy that weakens its session cookie so Servo keeps it
 scripts/servo_gap_sites.sh       # the Servo source sites behind the upstream gaps
 ```
 

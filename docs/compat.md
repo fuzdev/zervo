@@ -63,10 +63,11 @@ revision named. The owner is Servo upstream, Zervo, or the Zzz frontend.
   `components/url/origin.rs` already covers `localhost`, `*.localhost`, and
   loopback addresses). Omitting `Secure` in `fuz_auth` isn't enough, because
   a `__Host-` cookie without it is refused too.
-- **Workaround**: none that works. `scripts/strip_secure_proxy.py` (started by
-  `scripts/audit_daemon.sh`) removes `Secure` from `Set-Cookie` but keeps the
-  `__Host-` name, which is refused without `Secure`. It would also have to
-  rename the cookie, in both directions.
+- **Workaround**: `scripts/strip_secure_proxy.py` (started by
+  `scripts/audit_daemon.sh`) removes `Secure` from `Set-Cookie` and renames the
+  cookie, since the `__Host-` name is refused without `Secure`, then restores
+  the name in the browser's `Cookie` header. Logging in through it with Zervo
+  hasn't been tried.
 - **Recheck**: `scripts/servo_gap_sites.sh`; fixed when those sites stop
   calling `is_secure_scheme()`. Then log in with Zervo pointed at the daemon
   directly ([walk-through](#the-walk-through) step 5). If that works, delete
@@ -159,7 +160,7 @@ From source; not yet observed.
 
 ### The session doesn't survive a relaunch
 
-Moot until the `Secure` cookie gap is fixed.
+Moot until a login works, through the proxy or without it.
 
 - **Seen**: every launch starts logged out.
 - **Cause**: `Opts::config_dir` (`components/config/opts.rs`) defaults to
@@ -412,8 +413,9 @@ Needs Postgres running locally with a role for your user (`createdb` works), a
    ```
 
 6. **Checklist.** For each item, what working looks like → the gap a failure
-   maps to. The items behind the login wait on the
-   [cookie gap](#secure-cookies-are-dropped-on-httplocalhost).
+   maps to. The items behind the login need the
+   proxy to work around the
+   [cookie gap](#secure-cookies-are-dropped-on-httplocalhost), which is untried.
 
    1. **Hydration**: the bootstrap form (first run) or login form appears →
       a regression. A blank page or raw HTML means the JS didn't run.

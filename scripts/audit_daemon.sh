@@ -268,7 +268,7 @@ start_proxy() {
 		tail -n 20 "$proxy_log" >&2 || true
 		die "the proxy did not come up on port $proxy_port (is the port in use? set ZERVO_AUDIT_PROXY_PORT) — zzzd is still running on port $port; '$0 stop' clears it"
 	fi
-	echo "proxy is up: http://localhost:$proxy_port/ (pid $(live_pid "$proxy_pid_file"), Secure stripped from Set-Cookie)"
+	echo "proxy is up: http://localhost:$proxy_port/ (pid $(live_pid "$proxy_pid_file"), session cookie renamed and its Secure dropped)"
 }
 
 report_bootstrap() {
